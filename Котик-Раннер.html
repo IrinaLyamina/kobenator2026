@@ -1,0 +1,2224 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Котик-Раннер — Зелёная лужайка</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-top: #e8f8e4;
+      --bg-bottom: #c9edc3;
+      --card-bg: #ffffff;
+      --accent-green: #46a832;
+      --accent-green-dark: #318021;
+      --accent-amber: #f59e0b;
+      --accent-amber-dark: #c97a06;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    body {
+      font-family: 'Nunito', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: linear-gradient(160deg, var(--bg-top) 0%, var(--bg-bottom) 100%);
+      min-height: 100vh;
+      margin: 0;
+      overflow-x: hidden;
+      color: #1f331d;
+    }
+
+    /* Контейнер игрового холста с фиксированным соотношением сторон 920:340 */
+    .canvas-shell {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 920 / 340;
+      border-radius: 24px;
+      overflow: hidden;
+      box-shadow:
+        0 18px 40px -12px rgba(34, 84, 29, 0.28),
+        0 0 0 4px rgba(255, 255, 255, 0.85),
+        0 0 0 7px rgba(70, 168, 50, 0.22);
+      background: #87dcff;
+      touch-action: none;
+    }
+
+    canvas#gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+      touch-action: none;
+    }
+
+    /* Стилизация игровых 3D-кнопок с эффектом нажатия */
+    .game-btn {
+      position: relative;
+      border: none;
+      border-radius: 18px;
+      font-weight: 900;
+      letter-spacing: 0.03em;
+      cursor: pointer;
+      transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.55rem;
+      touch-action: manipulation;
+    }
+
+    .game-btn:hover {
+      filter: brightness(1.04);
+    }
+
+    .game-btn:active,
+    .game-btn.is-pressed {
+      transform: translateY(4px);
+    }
+
+    .btn-jump {
+      background: linear-gradient(180deg, #62c946 0%, #44a52d 100%);
+      color: #ffffff;
+      box-shadow: 0 6px 0 #2d761d, 0 10px 20px rgba(45, 118, 29, 0.28);
+    }
+
+    .btn-jump:active,
+    .btn-jump.is-pressed {
+      box-shadow: 0 2px 0 #2d761d, 0 4px 10px rgba(45, 118, 29, 0.22);
+    }
+
+    .btn-crouch {
+      background: linear-gradient(180deg, #ffbe3d 0%, #f09512 100%);
+      color: #ffffff;
+      box-shadow: 0 6px 0 #b86c05, 0 10px 20px rgba(184, 108, 5, 0.26);
+    }
+
+    .btn-crouch:active,
+    .btn-crouch.is-pressed {
+      box-shadow: 0 2px 0 #b86c05, 0 4px 10px rgba(184, 108, 5, 0.2);
+    }
+
+    .btn-icon {
+      background: #ffffff;
+      color: #254122;
+      border: 2px solid #d5ebd0;
+      border-radius: 14px;
+      box-shadow: 0 4px 0 #cce4c6;
+      transition: transform 0.08s ease, box-shadow 0.08s ease, background-color 0.15s ease;
+    }
+
+    .btn-icon:hover {
+      background: #f4fcf2;
+    }
+
+    .btn-icon:active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 #cce4c6;
+    }
+
+    /* Оверлеи поверх холста */
+    .overlay-panel {
+      backdrop-filter: blur(5px);
+      -webkit-backdrop-filter: blur(5px);
+      animation: popIn 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes popIn {
+      from {
+        opacity: 0;
+        transform: scale(0.94) translateY(6px);
+      }
+      to {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+      }
+    }
+
+    @keyframes badgePulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.07); }
+    }
+
+    .record-badge {
+      animation: badgePulse 1.3s ease-in-out infinite;
+    }
+
+    .kbd-chip {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2px 8px;
+      font-size: 0.75rem;
+      font-weight: 800;
+      border-radius: 8px;
+      background: #f1f8ef;
+      border: 1.5px solid #c6e2c0;
+      box-shadow: 0 2px 0 #c6e2c0;
+      color: #2a4a27;
+    }
+
+    @media (max-width: 640px) {
+      .canvas-shell {
+        border-radius: 18px;
+        aspect-ratio: 920 / 400;
+      }
+    }
+  </style>
+</head>
+<body class="flex flex-col items-center justify-center px-3 py-4 sm:px-6 sm:py-6">
+
+  <!-- Основной контейнер игры -->
+  <main class="w-full max-w-[960px] flex flex-col gap-3 sm:gap-4">
+
+    <!-- Верхняя панель заголовка и настроек -->
+    <header class="flex items-center justify-between gap-2 bg-white/85 backdrop-blur-md px-4 py-2.5 sm:px-5 sm:py-3 rounded-2xl shadow-sm border border-white">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-gradient-to-br from-[#2d322e] to-[#141714] flex items-center justify-center shadow-md border-2 border-[#f4d03f]/80 shrink-0" aria-hidden="true">
+          <!-- Милая иконка мордочки чёрного кота -->
+          <svg viewBox="0 0 36 36" class="w-7 h-7">
+            <path d="M8 14 L6 5 L14 10 Q18 9 22 10 L30 5 L28 14 Q31 18 30 23 Q28 30 18 30 Q8 30 6 23 Q5 18 8 14 Z" fill="#1e221e"/>
+            <ellipse cx="14" cy="19" rx="2.6" ry="3.8" fill="#f7d33b"/>
+            <ellipse cx="22" cy="19" rx="2.6" ry="3.8" fill="#f7d33b"/>
+            <ellipse cx="14.4" cy="19" rx="1.1" ry="2.7" fill="#111"/>
+            <ellipse cx="22.4" cy="19" rx="1.1" ry="2.7" fill="#111"/>
+            <polygon points="18,24 16.5,22.3 19.5,22.3" fill="#eb8299"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-2xl font-black tracking-tight text-[#1e351c] leading-tight">
+            КОТИК-РАННЕР
+          </h1>
+          <p class="text-xs sm:text-sm font-bold text-[#4a7a44] leading-none mt-0.5">
+            Зелёная лужайка
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <!-- Кнопка паузы -->
+        <button id="pauseBtn" type="button"
+          class="btn-icon px-3 py-2 text-sm sm:text-base font-extrabold flex items-center gap-1.5"
+          title="Пауза (P или Esc)" aria-label="Пауза">
+          <span id="pauseIcon">⏸</span>
+          <span class="hidden sm:inline" id="pauseLabel">Пауза</span>
+        </button>
+
+        <!-- Кнопка переключения звука -->
+        <button id="soundBtn" type="button"
+          class="btn-icon px-3 py-2 text-sm sm:text-base font-extrabold flex items-center gap-1.5"
+          title="Включить или выключить звук" aria-label="Звук">
+          <span id="soundIcon">🔊</span>
+          <span class="hidden sm:inline" id="soundLabel">Звук</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Игровой холст с оверлеями -->
+    <section class="canvas-shell" id="canvasContainer">
+      <canvas id="gameCanvas" aria-label="Игровое поле Котик-Раннер"></canvas>
+
+      <!-- Стартовый экран -->
+      <div id="startOverlay" class="overlay-panel absolute inset-0 flex items-center justify-center p-3 sm:p-6 bg-[#173614]/20">
+        <div class="bg-white/95 rounded-3xl px-5 py-4 sm:px-8 sm:py-6 text-center shadow-xl border-2 border-[#d3eccd] max-w-md w-full">
+          <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#e9f8e4] text-[#2e7c20] text-xs font-extrabold mb-2">
+            <span>🐾</span> Готов к пробежке?
+          </div>
+          <h2 class="text-base sm:text-xl font-black text-[#1d341b] leading-snug">
+            Нажми ПРОБЕЛ или тапни по экрану, чтобы бежать!
+          </h2>
+          <div class="mt-3 sm:mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs sm:text-sm font-bold text-[#3f5e3c]">
+            <div class="flex items-center gap-1.5">
+              <span class="kbd-chip">ПРОБЕЛ</span>
+              <span class="kbd-chip">↑</span>
+              <span>прыжок</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <span class="kbd-chip">↓</span>
+              <span>пригнуться / вниз</span>
+            </div>
+          </div>
+          <button id="startPlayBtn" type="button" class="game-btn btn-jump mt-4 px-7 py-2.5 text-sm sm:text-base w-full sm:w-auto">
+            <span>▶</span> ПОБЕЖАЛИ!
+          </button>
+        </div>
+      </div>
+
+      <!-- Экран паузы -->
+      <div id="pauseOverlay" class="overlay-panel hidden absolute inset-0 flex items-center justify-center p-4 bg-[#173614]/30">
+        <div class="bg-white/95 rounded-3xl px-6 py-5 text-center shadow-xl border-2 border-[#d3eccd] max-w-xs w-full">
+          <div class="text-3xl mb-1">🐾</div>
+          <h2 class="text-xl font-black text-[#1d341b]">Пауза</h2>
+          <p class="text-xs sm:text-sm font-bold text-[#52744e] mt-1">Кот переводит дыхание на лужайке</p>
+          <button id="resumeBtn" type="button" class="game-btn btn-jump mt-4 px-6 py-2.5 text-sm sm:text-base w-full">
+            <span>▶</span> Продолжить
+          </button>
+        </div>
+      </div>
+
+      <!-- Экран окончания игры (Game Over) -->
+      <div id="gameOverOverlay" class="overlay-panel hidden absolute inset-0 flex items-center justify-center p-3 sm:p-6 bg-[#173614]/35">
+        <div class="bg-white/95 rounded-3xl px-5 py-4 sm:px-8 sm:py-6 text-center shadow-2xl border-2 border-[#f3d49b] max-w-sm w-full">
+          <div id="newRecordBadge" class="hidden record-badge inline-flex items-center gap-1 px-3 py-1 rounded-full bg-gradient-to-r from-[#ffd84d] to-[#ffaa2b] text-[#5c3000] text-xs font-black shadow-sm mb-2">
+            ★ Новый рекорд!
+          </div>
+          <h2 class="text-lg sm:text-2xl font-black text-[#1f341d]">
+            Ой! Кот споткнулся!
+          </h2>
+
+          <div class="mt-3 grid grid-cols-2 gap-2.5">
+            <div class="bg-[#f3faf1] rounded-2xl p-2.5 border border-[#d6ecd1]">
+              <div class="text-[11px] font-extrabold uppercase tracking-wider text-[#5d8058]">Счёт</div>
+              <div id="finalScore" class="text-xl sm:text-2xl font-black text-[#1f381c] tabular-nums">00000</div>
+            </div>
+            <div class="bg-[#fff9eb] rounded-2xl p-2.5 border border-[#f7e1ad]">
+              <div class="text-[11px] font-extrabold uppercase tracking-wider text-[#a87012]">Рекорд</div>
+              <div id="finalBest" class="text-xl sm:text-2xl font-black text-[#8f5700] tabular-nums">00000</div>
+            </div>
+          </div>
+
+          <button id="restartBtn" type="button" class="game-btn btn-jump mt-4 px-6 py-3 text-sm sm:text-base w-full">
+            <span>↻</span> Сыграть ещё
+          </button>
+          <p class="mt-2 text-[11px] font-bold text-[#688764] hidden sm:block">
+            Или нажми ПРОБЕЛ / ENTER
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Удобные сенсорные / кликабельные кнопки управления под холстом -->
+    <section class="grid grid-cols-2 gap-3 sm:gap-4" aria-label="Кнопки управления">
+      <button id="crouchControlBtn" type="button"
+        class="game-btn btn-crouch py-3.5 sm:py-4 px-4 text-sm sm:text-lg"
+        aria-label="Пригнуться или быстро опуститься">
+        <span>ПРИГНУТЬСЯ</span>
+        <span class="text-base sm:text-xl leading-none">▼</span>
+      </button>
+
+      <button id="jumpControlBtn" type="button"
+        class="game-btn btn-jump py-3.5 sm:py-4 px-4 text-sm sm:text-lg"
+        aria-label="Прыжок">
+        <span>ПРЫЖОК</span>
+        <span class="text-base sm:text-xl leading-none">▲</span>
+      </button>
+    </section>
+
+    <!-- Краткая подсказка под кнопками -->
+    <footer class="flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-xs sm:text-sm font-bold text-[#3c6537] px-2 text-center">
+      <span>🌿 Перепрыгивай заборы, кусты, коробки и грибы</span>
+      <span>🐦 Пригибайся под летящими птицами</span>
+      <span class="hidden md:inline">⚡ Нажми ↓ в воздухе для быстрого приземления</span>
+    </footer>
+
+  </main>
+
+  <script>
+    (() => {
+      'use strict';
+
+      /* =========================================================================
+       * 1. ВСТРОЕННЫЙ СПРАЙТ-ЛИСТ КОТА (ТОЧНЫЙ DATA URL, 800x128, 5 КАДРОВ 160x128)
+       * ========================================================================= */
+      const CAT_SPRITE_SRC = "data:image/png;base64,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";
+
+      /* =========================================================================
+       * 2. КОНСТАНТЫ ЛОГИЧЕСКОГО МИРА И ФИЗИКИ (КАК В CHROME DINO)
+       * ========================================================================= */
+      const LOGICAL_W = 920;
+      const LOGICAL_H = 340;
+      const GROUND_Y = 276;
+
+      // Размеры одного кадра в спрайт-листе и размер отрисовки на холсте (строго 5:4)
+      const FRAME_W = 160;
+      const FRAME_H = 128;
+      const CAT_DRAW_W = 115;
+      const CAT_DRAW_H = 92;
+      const CAT_X = 104;
+      const CAT_FOOT_OFFSET = 4; // Лёгкое «погружение» лап в верхний слой травы
+
+      // Физические параметры (рассчитаны под шаг 60 FPS)
+      const GRAVITY = 0.72;
+      const FAST_FALL_GRAVITY = 2.45;
+      const JUMP_VELOCITY = -13.9;
+      const BASE_SPEED = 6.5;
+      const MAX_SPEED = 14.5;
+      const COYOTE_TIME_MS = 70;
+      const JUMP_BUFFER_MS = 110;
+
+      // Ключи localStorage (с безопасной обёрткой try/catch)
+      const STORAGE_BEST_KEY = 'cat_runner_meadow_best_v1';
+      const STORAGE_MUTE_KEY = 'cat_runner_meadow_mute_v1';
+
+      /* =========================================================================
+       * 3. ЦВЕТОВЫЕ ПАЛИТРЫ ВРЕМЁН СУТОК (ЦИКЛ КАЖДЫЕ 500 ОЧКОВ)
+       * ========================================================================= */
+      const THEMES = [
+        // 0: Солнечное утро на лужайке
+        {
+          name: 'day',
+          skyTop: [96, 198, 255],
+          skyMid: [168, 232, 255],
+          skyBot: [236, 252, 255],
+          farHill: [122, 200, 108],
+          midHill: [88, 184, 76],
+          lawnRim: [110, 206, 74],
+          lawnMain: [74, 171, 48],
+          lawnDark: [56, 138, 35],
+          cloudFill: [255, 255, 255],
+          cloudShade: [218, 240, 252],
+          fenceSil: [115, 166, 98],
+          hudText: [36, 68, 33],
+          starsAlpha: 0,
+          sunAlpha: 1,
+          moonAlpha: 0,
+          firefliesAlpha: 0
+        },
+        // 1: Золотой закат
+        {
+          name: 'sunset',
+          skyTop: [248, 134, 104],
+          skyMid: [255, 194, 120],
+          skyBot: [255, 240, 196],
+          farHill: [118, 166, 94],
+          midHill: [84, 146, 69],
+          lawnRim: [120, 184, 68],
+          lawnMain: [78, 148, 45],
+          lawnDark: [58, 115, 32],
+          cloudFill: [255, 243, 224],
+          cloudShade: [245, 192, 160],
+          fenceSil: [108, 136, 78],
+          hudText: [84, 44, 16],
+          starsAlpha: 0.15,
+          sunAlpha: 0.95,
+          moonAlpha: 0,
+          firefliesAlpha: 0.25
+        },
+        // 2: Светлые сиреневые сумерки (высокий контраст для чёрного кота!)
+        {
+          name: 'twilight',
+          skyTop: [74, 88, 158],
+          skyMid: [128, 130, 198],
+          skyBot: [204, 196, 236],
+          farHill: [78, 114, 128],
+          midHill: [64, 118, 102],
+          lawnRim: [84, 164, 112],
+          lawnMain: [56, 132, 82],
+          lawnDark: [41, 102, 62],
+          cloudFill: [220, 214, 245],
+          cloudShade: [164, 158, 206],
+          fenceSil: [74, 104, 114],
+          hudText: [245, 244, 255],
+          starsAlpha: 1,
+          sunAlpha: 0,
+          moonAlpha: 1,
+          firefliesAlpha: 1
+        }
+      ];
+
+      /* =========================================================================
+       * 4. СИНТЕЗАТОР ЗВУКОВ (WEB AUDIO API, БЕЗ ВНЕШНИХ ФАЙЛОВ)
+       * ========================================================================= */
+      class SoundEngine {
+        constructor() {
+          this.ctx = null;
+          this.muted = this.loadMuted();
+        }
+
+        loadMuted() {
+          try {
+            return localStorage.getItem(STORAGE_MUTE_KEY) === '1';
+          } catch (_) {
+            return false;
+          }
+        }
+
+        saveMuted() {
+          try {
+            localStorage.setItem(STORAGE_MUTE_KEY, this.muted ? '1' : '0');
+          } catch (_) {
+            // Игнорируем ограничения хранилища
+          }
+        }
+
+        unlock() {
+          try {
+            if (!this.ctx) {
+              const AudioCtx = window.AudioContext || window.webkitAudioContext;
+              if (AudioCtx) {
+                this.ctx = new AudioCtx();
+              }
+            }
+            if (this.ctx && this.ctx.state === 'suspended') {
+              this.ctx.resume();
+            }
+          } catch (_) {
+            // Без звука, если браузер запретил AudioContext
+          }
+        }
+
+        toggleMute() {
+          this.muted = !this.muted;
+          this.saveMuted();
+          if (!this.muted) {
+            this.unlock();
+            this.playClick();
+          }
+          return this.muted;
+        }
+
+        playClick() {
+          if (this.muted || !this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(520, now);
+            osc.frequency.exponentialRampToValueAtTime(680, now + 0.05);
+            gain.gain.setValueAtTime(0.08, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.065);
+          } catch (_) {}
+        }
+
+        playJump() {
+          if (this.muted || !this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(290, now);
+            osc.frequency.exponentialRampToValueAtTime(620, now + 0.11);
+            gain.gain.setValueAtTime(0.14, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.14);
+          } catch (_) {}
+        }
+
+        playDuck() {
+          if (this.muted || !this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(240, now);
+            osc.frequency.exponentialRampToValueAtTime(125, now + 0.075);
+            gain.gain.setValueAtTime(0.075, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.09);
+          } catch (_) {}
+        }
+
+        playMilestone() {
+          if (this.muted || !this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            const notes = [880, 1174.66]; // A5 -> D6
+            notes.forEach((freq, idx) => {
+              const osc = this.ctx.createOscillator();
+              const gain = this.ctx.createGain();
+              const start = now + idx * 0.09;
+              osc.type = 'triangle';
+              osc.frequency.setValueAtTime(freq, start);
+              gain.gain.setValueAtTime(0.12, start);
+              gain.gain.exponentialRampToValueAtTime(0.001, start + 0.16);
+              osc.connect(gain);
+              gain.connect(this.ctx.destination);
+              osc.start(start);
+              osc.stop(start + 0.17);
+            });
+          } catch (_) {}
+        }
+
+        playBonk() {
+          if (this.muted || !this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(210, now);
+            osc.frequency.exponentialRampToValueAtTime(75, now + 0.22);
+            gain.gain.setValueAtTime(0.14, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.25);
+          } catch (_) {}
+        }
+      }
+
+      /* =========================================================================
+       * 5. DOM-ЭЛЕМЕНТЫ И ИНИЦИАЛИЗАЦИЯ ХОЛСТА
+       * ========================================================================= */
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+      const canvasContainer = document.getElementById('canvasContainer');
+
+      const startOverlay = document.getElementById('startOverlay');
+      const pauseOverlay = document.getElementById('pauseOverlay');
+      const gameOverOverlay = document.getElementById('gameOverOverlay');
+      const finalScoreEl = document.getElementById('finalScore');
+      const finalBestEl = document.getElementById('finalBest');
+      const newRecordBadge = document.getElementById('newRecordBadge');
+
+      const startPlayBtn = document.getElementById('startPlayBtn');
+      const resumeBtn = document.getElementById('resumeBtn');
+      const restartBtn = document.getElementById('restartBtn');
+      const pauseBtn = document.getElementById('pauseBtn');
+      const pauseIcon = document.getElementById('pauseIcon');
+      const pauseLabel = document.getElementById('pauseLabel');
+      const soundBtn = document.getElementById('soundBtn');
+      const soundIcon = document.getElementById('soundIcon');
+      const soundLabel = document.getElementById('soundLabel');
+
+      const jumpControlBtn = document.getElementById('jumpControlBtn');
+      const crouchControlBtn = document.getElementById('crouchControlBtn');
+
+      const sound = new SoundEngine();
+
+      // Загрузка встроенного спрайт-листа кота
+      const catSprite = new Image();
+      let spriteReady = false;
+      catSprite.onload = () => {
+        spriteReady = true;
+      };
+      catSprite.onerror = () => {
+        spriteReady = false;
+      };
+      catSprite.src = CAT_SPRITE_SRC;
+
+      /* =========================================================================
+       * 6. СОСТОЯНИЕ ИГРЫ И СУЩНОСТЕЙ
+       * ========================================================================= */
+      function loadBestScore() {
+        try {
+          const val = parseInt(localStorage.getItem(STORAGE_BEST_KEY) || '0', 10);
+          return Number.isFinite(val) && val > 0 ? val : 0;
+        } catch (_) {
+          return 0;
+        }
+      }
+
+      function saveBestScore(val) {
+        try {
+          localStorage.setItem(STORAGE_BEST_KEY, String(Math.floor(val)));
+        } catch (_) {}
+      }
+
+      const input = {
+        jumpHeld: false,
+        crouchHeld: false,
+        jumpBufferTimer: 0
+      };
+
+      const game = {
+        state: 'ready', // 'ready' | 'playing' | 'paused' | 'gameover'
+        speed: BASE_SPEED,
+        distance: 0,
+        score: 0,
+        bestScore: loadBestScore(),
+        lastMilestone: 0,
+        milestoneFlashTimer: 0,
+        milestoneDisplayScore: 0,
+        gameOverCooldown: 0,
+        shakeTimer: 0,
+        shakeMagnitude: 0,
+        worldTime: 0,
+        isNewRecord: false,
+
+        // Смещения параллакса
+        farScroll: 0,
+        midScroll: 0,
+        groundScroll: 0,
+
+        // Плавная интерполяция времени суток
+        themeBlendIndex: 0,
+        currentTheme: null
+      };
+
+      const cat = {
+        x: CAT_X,
+        y: GROUND_Y, // Нижняя точка лап
+        vy: 0,
+        grounded: true,
+        crouching: false,
+        coyoteTimer: 0,
+        animTimer: 0,
+        animFrameToggle: 0, // 0 или 1
+        squashX: 1,
+        squashY: 1,
+        pawDustTimer: 0
+      };
+
+      // Массивы объектов окружения и препятствий
+      let obstacles = [];
+      let particles = [];
+      let impactStars = [];
+      let nextSpawnGap = 420;
+
+      // Декоративные элементы неба и лужайки
+      const clouds = Array.from({ length: 6 }, (_, i) => ({
+        x: i * 175 + Math.random() * 60,
+        y: 34 + Math.random() * 82,
+        scale: 0.72 + Math.random() * 0.55,
+        speedFactor: 0.06 + Math.random() * 0.045
+      }));
+
+      const stars = Array.from({ length: 34 }, () => ({
+        x: Math.random() * LOGICAL_W,
+        y: 14 + Math.random() * 135,
+        size: 1.2 + Math.random() * 2.1,
+        phase: Math.random() * Math.PI * 2
+      }));
+
+      const fireflies = Array.from({ length: 14 }, () => ({
+        x: Math.random() * LOGICAL_W,
+        y: GROUND_Y - 12 - Math.random() * 90,
+        phase: Math.random() * Math.PI * 2,
+        vx: -0.35 - Math.random() * 0.4
+      }));
+
+      // Повторяющиеся декорации травы и цветочков на переднем плане
+      const GRASS_TILE_W = 920;
+      const meadowDecor = [];
+      for (let x = 18; x < GRASS_TILE_W; x += 28) {
+        const jitterX = x + (Math.random() - 0.5) * 14;
+        const typeRoll = Math.random();
+        let kind = 'tuft';
+        if (typeRoll > 0.82) kind = 'daisy';
+        else if (typeRoll > 0.68) kind = 'dandelion';
+        else if (typeRoll > 0.55) kind = 'clover';
+
+        meadowDecor.push({
+          x: jitterX,
+          y: GROUND_Y + 8 + Math.random() * 44,
+          kind,
+          size: 0.8 + Math.random() * 0.5
+        });
+      }
+
+      /* =========================================================================
+       * 7. ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ (ЦВЕТА, МАТЕМАТИКА, ФОРМАТИРОВАНИЕ)
+       * ========================================================================= */
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function lerpRGB(c1, c2, t) {
+        return [
+          Math.round(lerp(c1[0], c2[0], t)),
+          Math.round(lerp(c1[1], c2[1], t)),
+          Math.round(lerp(c1[2], c2[2], t))
+        ];
+      }
+
+      function rgbStr(arr, alpha = 1) {
+        return alpha >= 1
+          ? `rgb(${arr[0]}, ${arr[1]}, ${arr[2]})`
+          : `rgba(${arr[0]}, ${arr[1]}, ${arr[2]}, ${alpha})`;
+      }
+
+      function formatScore(num) {
+        return String(Math.min(99999, Math.floor(num))).padStart(5, '0');
+      }
+
+      function getBlendedTheme(blendIdx) {
+        const count = THEMES.length;
+        const wrapped = ((blendIdx % count) + count) % count;
+        const i0 = Math.floor(wrapped);
+        const i1 = (i0 + 1) % count;
+        const t = wrapped - i0;
+        const a = THEMES[i0];
+        const b = THEMES[i1];
+
+        return {
+          skyTop: lerpRGB(a.skyTop, b.skyTop, t),
+          skyMid: lerpRGB(a.skyMid, b.skyMid, t),
+          skyBot: lerpRGB(a.skyBot, b.skyBot, t),
+          farHill: lerpRGB(a.farHill, b.farHill, t),
+          midHill: lerpRGB(a.midHill, b.midHill, t),
+          lawnRim: lerpRGB(a.lawnRim, b.lawnRim, t),
+          lawnMain: lerpRGB(a.lawnMain, b.lawnMain, t),
+          lawnDark: lerpRGB(a.lawnDark, b.lawnDark, t),
+          cloudFill: lerpRGB(a.cloudFill, b.cloudFill, t),
+          cloudShade: lerpRGB(a.cloudShade, b.cloudShade, t),
+          fenceSil: lerpRGB(a.fenceSil, b.fenceSil, t),
+          hudText: lerpRGB(a.hudText, b.hudText, t),
+          starsAlpha: lerp(a.starsAlpha, b.starsAlpha, t),
+          sunAlpha: lerp(a.sunAlpha, b.sunAlpha, t),
+          moonAlpha: lerp(a.moonAlpha, b.moonAlpha, t),
+          firefliesAlpha: lerp(a.firefliesAlpha, b.firefliesAlpha, t)
+        };
+      }
+
+      game.currentTheme = getBlendedTheme(0);
+
+      /* =========================================================================
+       * 8. АДАПТИВНОЕ МАСШТАБИРОВАНИЕ CANVAS ПОД RETINA / ЛЮБОЙ ЭКРАН
+       * ========================================================================= */
+      let renderScaleX = 1;
+      let renderScaleY = 1;
+
+      function resizeCanvas() {
+        const rect = canvasContainer.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        const targetW = Math.max(1, Math.round(rect.width * dpr));
+        const targetH = Math.max(1, Math.round(rect.height * dpr));
+
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+          canvas.width = targetW;
+          canvas.height = targetH;
+        }
+        renderScaleX = canvas.width / LOGICAL_W;
+        renderScaleY = canvas.height / LOGICAL_H;
+
+        // Перерисовываем немедленно, чтобы экран не мигал при ресайзе
+        render();
+      }
+
+      if (typeof ResizeObserver !== 'undefined') {
+        const ro = new ResizeObserver(() => resizeCanvas());
+        ro.observe(canvasContainer);
+      }
+      window.addEventListener('resize', resizeCanvas);
+
+      /* =========================================================================
+       * 9. УПРАВЛЕНИЕ UI-КНОПКАМИ И ОВЕРЛЕЯМИ
+       * ========================================================================= */
+      function updateSoundUI() {
+        soundIcon.textContent = sound.muted ? '🔇' : '🔊';
+        soundLabel.textContent = sound.muted ? 'Выкл' : 'Звук';
+      }
+
+      function updatePauseUI() {
+        const isPaused = game.state === 'paused';
+        pauseIcon.textContent = isPaused ? '▶' : '⏸';
+        pauseLabel.textContent = isPaused ? 'Играть' : 'Пауза';
+        pauseOverlay.classList.toggle('hidden', !isPaused);
+      }
+
+      function showOverlaysForState() {
+        startOverlay.classList.toggle('hidden', game.state !== 'ready');
+        pauseOverlay.classList.toggle('hidden', game.state !== 'paused');
+        gameOverOverlay.classList.toggle('hidden', game.state !== 'gameover');
+        updatePauseUI();
+      }
+
+      function startGame() {
+        sound.unlock();
+        resetWorld();
+        game.state = 'playing';
+        showOverlaysForState();
+        // Лёгкий приветственный прыжок пыльцы на старте
+        spawnDust(cat.x + 42, GROUND_Y, 6, 'grass');
+      }
+
+      function resetWorld() {
+        game.speed = BASE_SPEED;
+        game.distance = 0;
+        game.score = 0;
+        game.lastMilestone = 0;
+        game.milestoneFlashTimer = 0;
+        game.gameOverCooldown = 0;
+        game.shakeTimer = 0;
+        game.shakeMagnitude = 0;
+        game.isNewRecord = false;
+        game.themeBlendIndex = 0;
+        game.currentTheme = getBlendedTheme(0);
+
+        cat.y = GROUND_Y;
+        cat.vy = 0;
+        cat.grounded = true;
+        cat.crouching = false;
+        cat.coyoteTimer = COYOTE_TIME_MS;
+        cat.animTimer = 0;
+        cat.animFrameToggle = 0;
+        cat.squashX = 1;
+        cat.squashY = 1;
+        cat.pawDustTimer = 0;
+
+        obstacles = [];
+        particles = [];
+        impactStars = [];
+        nextSpawnGap = 440;
+        input.jumpBufferTimer = 0;
+      }
+
+      function togglePause() {
+        if (game.state === 'playing') {
+          game.state = 'paused';
+          showOverlaysForState();
+        } else if (game.state === 'paused') {
+          game.state = 'playing';
+          lastFrameTime = performance.now();
+          showOverlaysForState();
+        }
+      }
+
+      function triggerGameOver() {
+        game.state = 'gameover';
+        game.gameOverCooldown = 340;
+        game.shakeTimer = 280;
+        game.shakeMagnitude = 7;
+
+        const finalVal = Math.floor(game.score);
+        if (finalVal > game.bestScore) {
+          game.bestScore = finalVal;
+          game.isNewRecord = true;
+          saveBestScore(game.bestScore);
+        }
+
+        finalScoreEl.textContent = formatScore(finalVal);
+        finalBestEl.textContent = formatScore(game.bestScore);
+        newRecordBadge.classList.toggle('hidden', !game.isNewRecord);
+
+        // Комичные звёздочки столкновения возле мордочки кота
+        spawnImpactStars(cat.x + 84, cat.y - (cat.crouching ? 26 : 46));
+        sound.playBonk();
+        showOverlaysForState();
+      }
+
+      /* =========================================================================
+       * 10. ЧАСТИЦЫ (ТРАВИНКИ, ПЫЛЬЦА, КОМИЧНЫЕ ЗВЁЗДОЧКИ)
+       * ========================================================================= */
+      function spawnDust(x, y, count, mode = 'dust') {
+        for (let i = 0; i < count; i++) {
+          const isBlade = mode === 'grass' || (mode === 'land' && Math.random() > 0.45);
+          particles.push({
+            x: x + (Math.random() - 0.5) * 26,
+            y: y - Math.random() * 5,
+            vx: -game.speed * (0.25 + Math.random() * 0.35) + (Math.random() - 0.5) * 2.2,
+            vy: -1.4 - Math.random() * (mode === 'land' ? 3.2 : 1.9),
+            size: isBlade ? 4 + Math.random() * 4 : 3.5 + Math.random() * 4,
+            life: 1,
+            decay: 0.032 + Math.random() * 0.025,
+            kind: isBlade ? 'blade' : 'puff',
+            rot: Math.random() * Math.PI * 2,
+            vrot: (Math.random() - 0.5) * 0.25,
+            color: isBlade
+              ? (Math.random() > 0.5 ? '#58c43c' : '#85e05c')
+              : 'rgba(245, 252, 232, 0.85)'
+          });
+        }
+      }
+
+      function spawnImpactStars(x, y) {
+        impactStars = [];
+        for (let i = 0; i < 8; i++) {
+          const angle = (Math.PI * 2 * i) / 8 + (Math.random() - 0.5) * 0.3;
+          const spd = 2.6 + Math.random() * 2.8;
+          impactStars.push({
+            x,
+            y,
+            vx: Math.cos(angle) * spd,
+            vy: Math.sin(angle) * spd - 1.2,
+            size: 6 + Math.random() * 5,
+            rot: Math.random() * Math.PI,
+            vrot: (Math.random() - 0.5) * 0.22,
+            life: 1,
+            color: i % 2 === 0 ? '#ffe047' : '#ff9b3d'
+          });
+        }
+      }
+
+      /* =========================================================================
+       * 11. ХИТБОКСЫ (ЧЕСТНЫЕ, ЩАДЯЩИЕ — БЕЗ ХВОСТА И КОНЧИКОВ УШЕЙ)
+       * ========================================================================= */
+      function getCatHitbox() {
+        // Спрайт рисуется от (cat.x, cat.y + CAT_FOOT_OFFSET - CAT_DRAW_H)
+        // Хвост слева (первые ~34px) и кончики ушей/мордочки спереди имеют щедрый отступ
+        const bottomY = cat.y - 2;
+        if (cat.crouching && cat.grounded) {
+          // В приседе высота хитбокса уменьшена примерно на 46%, чтобы чисто бежать под птицами
+          const h = 27;
+          return {
+            x: cat.x + 36,
+            y: bottomY - h,
+            w: 58,
+            h
+          };
+        }
+
+        if (!cat.grounded) {
+          // В прыжке хитбокс чуть компактнее и приподнят за лапами
+          const h = 44;
+          return {
+            x: cat.x + 36,
+            y: bottomY - 56,
+            w: 52,
+            h
+          };
+        }
+
+        // Обычный бег стоя: верх на y = GROUND_Y - 52 = 224
+        const h = 50;
+        return {
+          x: cat.x + 36,
+          y: bottomY - h,
+          w: 54,
+          h
+        };
+      }
+
+      function rectsOverlap(a, b) {
+        return (
+          a.x < b.x + b.w &&
+          a.x + a.w > b.x &&
+          a.y < b.y + b.h &&
+          a.y + a.h > b.y
+        );
+      }
+
+      /* =========================================================================
+       * 12. ГЕНЕРАЦИЯ ПРЕПЯТСТВИЙ (ЛУЖАЙКА + ЛЕТЯЩИЕ ПТИЦЫ)
+       * ========================================================================= */
+      function spawnObstacle() {
+        const allowBirds = game.score >= 120;
+        const spawnBird = allowBirds && Math.random() < 0.32;
+
+        if (spawnBird) {
+          // Выбор высоты полёта птицы:
+          // mid — ровно на высоте головы стоящего кота (206..234), пригнувшийся кот (top=247) легко проходит снизу!
+          // low — низко над травой (нужно перепрыгнуть)
+          // high — высоко (не прыгать в неё)
+          const roll = Math.random();
+          let lane = 'mid';
+          let y = GROUND_Y - 58; // центр птицы ~218, нижний край хитбокса ~233
+
+          if (roll > 0.68 && roll <= 0.9) {
+            lane = 'low';
+            y = GROUND_Y - 26;
+          } else if (roll > 0.9) {
+            lane = 'high';
+            y = GROUND_Y - 104;
+          }
+
+          const isCrow = Math.random() < 0.42;
+          obstacles.push({
+            kind: 'bird',
+            variant: isCrow ? 'crow' : 'bluebird',
+            lane,
+            x: LOGICAL_W + 40,
+            y,
+            w: 54,
+            h: 34,
+            wingPhase: Math.random() * Math.PI * 2,
+            speedBonus: 0.7 + Math.random() * 0.65
+          });
+        } else {
+          // Наземные препятствия лужайки
+          const types = ['fence', 'bush', 'boxes', 'mushrooms'];
+          const kind = types[Math.floor(Math.random() * types.length)];
+
+          let w = 44;
+          let h = 46;
+          let variant = 0;
+
+          if (kind === 'fence') {
+            variant = Math.random() > 0.5 ? 3 : 2; // 2 или 3 штакетника
+            w = variant === 3 ? 56 : 40;
+            h = 46 + (Math.random() > 0.6 ? 6 : 0);
+          } else if (kind === 'bush') {
+            variant = Math.floor(Math.random() * 2);
+            w = 56 + variant * 10;
+            h = 40 + variant * 5;
+          } else if (kind === 'boxes') {
+            variant = Math.random() > 0.5 ? 2 : 1; // 1 большая или 2 сложенные коробки
+            w = 48;
+            h = variant === 2 ? 54 : 38;
+          } else if (kind === 'mushrooms') {
+            variant = Math.floor(Math.random() * 2);
+            w = 48;
+            h = 38 + variant * 6;
+          }
+
+          obstacles.push({
+            kind,
+            variant,
+            x: LOGICAL_W + 40,
+            y: GROUND_Y - h,
+            w,
+            h,
+            speedBonus: 0
+          });
+        }
+
+        // Гарантированно проходимый промежуток с учётом текущей скорости
+        const minSafeGap = 250 + game.speed * 20;
+        const randomExtra = 115 + Math.random() * 215;
+        nextSpawnGap = minSafeGap + randomExtra;
+      }
+
+      function getObstacleHitbox(ob) {
+        if (ob.kind === 'bird') {
+          return {
+            x: ob.x + 8,
+            y: ob.y - 12,
+            w: ob.w - 16,
+            h: 24
+          };
+        }
+        // Небольшой щадящий отступ по краям для наземных препятствий
+        const padX = 7;
+        const padTop = 6;
+        return {
+          x: ob.x + padX,
+          y: ob.y + padTop,
+          w: ob.w - padX * 2,
+          h: ob.h - padTop
+        };
+      }
+
+      /* =========================================================================
+       * 13. ИГРОВОЙ ЦИКЛ ОБНОВЛЕНИЯ (UPDATE)
+       * ========================================================================= */
+      function executeJump() {
+        cat.vy = JUMP_VELOCITY;
+        cat.grounded = false;
+        cat.crouching = false;
+        cat.coyoteTimer = 0;
+        input.jumpBufferTimer = 0;
+        cat.squashX = 0.91;
+        cat.squashY = 1.1;
+        spawnDust(cat.x + 56, GROUND_Y, 6, 'grass');
+        sound.playJump();
+      }
+
+      function update(dtMs) {
+        const dt = Math.min(dtMs, 50); // Ограничение при переключении вкладки
+        const step = dt / (1000 / 60); // Нормализация под 60 FPS
+        game.worldTime += dt;
+
+        // Облака тихо плывут даже на стартовом экране
+        const ambientSpeed = game.state === 'playing' ? game.speed : 1.1;
+        clouds.forEach((c) => {
+          c.x -= ambientSpeed * c.speedFactor * step;
+          if (c.x < -140) {
+            c.x = LOGICAL_W + 90 + Math.random() * 80;
+            c.y = 30 + Math.random() * 85;
+          }
+        });
+
+        // Светлячки вечером/в сумерках
+        fireflies.forEach((f) => {
+          f.x += (f.vx - (game.state === 'playing' ? game.speed * 0.12 : 0.1)) * step;
+          if (f.x < -20) {
+            f.x = LOGICAL_W + 20;
+            f.y = GROUND_Y - 12 - Math.random() * 88;
+          }
+        });
+
+        // Тряска камеры и звёздочки столкновения доигрывают и при Game Over
+        if (game.shakeTimer > 0) {
+          game.shakeTimer = Math.max(0, game.shakeTimer - dt);
+        }
+        if (game.gameOverCooldown > 0) {
+          game.gameOverCooldown = Math.max(0, game.gameOverCooldown - dt);
+        }
+
+        // Обновление звёздочек удара
+        for (let i = impactStars.length - 1; i >= 0; i--) {
+          const s = impactStars[i];
+          s.x += s.vx * step;
+          s.y += s.vy * step;
+          s.vy += 0.12 * step;
+          s.rot += s.vrot * step;
+          s.life -= 0.025 * step;
+          if (s.life <= 0) impactStars.splice(i, 1);
+        }
+
+        if (game.state !== 'playing') {
+          return;
+        }
+
+        // 1. Скорость и счёт
+        game.distance += game.speed * step;
+        game.score = game.distance * 0.026;
+        game.speed = Math.min(MAX_SPEED, BASE_SPEED + game.score * 0.0044);
+
+        // Проверка каждых 100 очков
+        const currentHundred = Math.floor(game.score / 100);
+        if (currentHundred > game.lastMilestone && currentHundred > 0) {
+          game.lastMilestone = currentHundred;
+          game.milestoneDisplayScore = currentHundred * 100;
+          game.milestoneFlashTimer = 1500;
+          sound.playMilestone();
+        }
+        if (game.milestoneFlashTimer > 0) {
+          game.milestoneFlashTimer = Math.max(0, game.milestoneFlashTimer - dt);
+        }
+
+        // Плавная смена темы каждые 500 очков (Утро -> Закат -> Сумерки -> Утро)
+        const targetThemeIdx = Math.floor(game.score / 500);
+        if (game.themeBlendIndex < targetThemeIdx) {
+          game.themeBlendIndex = Math.min(targetThemeIdx, game.themeBlendIndex + dt * 0.00055);
+        }
+        game.currentTheme = getBlendedTheme(game.themeBlendIndex);
+
+        // 2. Параллакс-прокрутка слоёв
+        game.farScroll = (game.farScroll + game.speed * 0.15 * step) % LOGICAL_W;
+        game.midScroll = (game.midScroll + game.speed * 0.36 * step) % LOGICAL_W;
+        game.groundScroll = (game.groundScroll + game.speed * step) % GRASS_TILE_W;
+
+        // 3. Буфер прыжка и время койота
+        if (input.jumpBufferTimer > 0) {
+          input.jumpBufferTimer = Math.max(0, input.jumpBufferTimer - dt);
+        }
+        if (cat.grounded) {
+          cat.coyoteTimer = COYOTE_TIME_MS;
+        } else {
+          cat.coyoteTimer = Math.max(0, cat.coyoteTimer - dt);
+        }
+
+        // Если зажата кнопка прыжка или сработал буфер, и кот может прыгнуть
+        if ((input.jumpBufferTimer > 0 || input.jumpHeld) && cat.coyoteTimer > 0 && !input.crouchHeld) {
+          executeJump();
+        }
+
+        // 4. Физика кота (прыжок, вариативная высота, быстрое падение и присед)
+        const wasCrouching = cat.crouching;
+        if (cat.grounded) {
+          cat.crouching = input.crouchHeld;
+          if (cat.crouching && !wasCrouching) {
+            sound.playDuck();
+            cat.squashX = 1.08;
+            cat.squashY = 0.92;
+          }
+        } else {
+          cat.crouching = false;
+          // Если игрок отпустил прыжок на подъёме — делаем чуть более короткий прыжок
+          if (!input.jumpHeld && cat.vy < -5.5) {
+            cat.vy += GRAVITY * 0.95 * step;
+          }
+          // Быстрое падение по стрелке вниз в воздухе
+          const currentGravity = input.crouchHeld ? FAST_FALL_GRAVITY : GRAVITY;
+          cat.vy += currentGravity * step;
+          cat.y += cat.vy * step;
+
+          if (cat.y >= GROUND_Y) {
+            const impactSpeed = cat.vy;
+            cat.y = GROUND_Y;
+            cat.vy = 0;
+            cat.grounded = true;
+            cat.crouching = input.crouchHeld;
+
+            // Лёгкий эффект приземления
+            cat.squashX = impactSpeed > 14 ? 1.12 : 1.07;
+            cat.squashY = impactSpeed > 14 ? 0.88 : 0.93;
+            spawnDust(cat.x + 56, GROUND_Y, impactSpeed > 14 ? 9 : 5, 'land');
+
+            // Мгновенный повторный прыжок из буфера
+            if (input.jumpBufferTimer > 0 && !input.crouchHeld) {
+              executeJump();
+            }
+          }
+        }
+
+        // Плавный возврат squash & stretch к 1
+        cat.squashX = lerp(cat.squashX, 1, Math.min(1, 0.22 * step));
+        cat.squashY = lerp(cat.squashY, 1, Math.min(1, 0.22 * step));
+
+        // 5. Анимация бега (ускоряется вместе со скоростью игры)
+        const animInterval = Math.max(72, 122 - (game.speed - BASE_SPEED) * 5.2);
+        cat.animTimer += dt;
+        if (cat.animTimer >= animInterval) {
+          cat.animTimer -= animInterval;
+          cat.animFrameToggle = cat.animFrameToggle === 0 ? 1 : 0;
+        }
+
+        // Лёгкие облачка пыли/травинок из-под лап на бегу
+        if (cat.grounded) {
+          cat.pawDustTimer += dt;
+          if (cat.pawDustTimer > Math.max(150, 290 - game.speed * 11)) {
+            cat.pawDustTimer = 0;
+            spawnDust(cat.x + 38, GROUND_Y + 2, 1, 'dust');
+          }
+        }
+
+        // 6. Спавн и движение препятствий
+        nextSpawnGap -= game.speed * step;
+        if (nextSpawnGap <= 0) {
+          spawnObstacle();
+        }
+
+        const catBox = getCatHitbox();
+
+        for (let i = obstacles.length - 1; i >= 0; i--) {
+          const ob = obstacles[i];
+          ob.x -= (game.speed + ob.speedBonus) * step;
+
+          if (ob.kind === 'bird') {
+            ob.wingPhase += 0.24 * step;
+          }
+
+          // Проверка столкновения
+          if (rectsOverlap(catBox, getObstacleHitbox(ob))) {
+            triggerGameOver();
+            return;
+          }
+
+          if (ob.x + ob.w < -80) {
+            obstacles.splice(i, 1);
+          }
+        }
+
+        // 7. Обновление частиц
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.x += p.vx * step;
+          p.y += p.vy * step;
+          p.vy += 0.14 * step;
+          p.rot += p.vrot * step;
+          p.life -= p.decay * step;
+          if (p.life <= 0) {
+            particles.splice(i, 1);
+          }
+        }
+      }
+
+      /* =========================================================================
+       * 14. ОТРИСОВКА СЦЕНЫ (ЗЕЛЁНАЯ ЛУЖАЙКА, ПАРАЛЛАКС, ПРЕПЯТСТВИЯ, КОТ)
+       * ========================================================================= */
+      function drawSkyAndCelestials(theme) {
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
+        skyGrad.addColorStop(0, rgbStr(theme.skyTop));
+        skyGrad.addColorStop(0.62, rgbStr(theme.skyMid));
+        skyGrad.addColorStop(1, rgbStr(theme.skyBot));
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, 0, LOGICAL_W, GROUND_Y + 4);
+
+        // Мерцающие звёзды в сумерках
+        if (theme.starsAlpha > 0.02) {
+          ctx.save();
+          stars.forEach((s) => {
+            const twinkle = 0.55 + 0.45 * Math.sin(game.worldTime * 0.003 + s.phase);
+            ctx.fillStyle = `rgba(255, 252, 224, ${theme.starsAlpha * twinkle})`;
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+            ctx.fill();
+          });
+          ctx.restore();
+        }
+
+        // Тёплое солнце (днём и на закате)
+        if (theme.sunAlpha > 0.02) {
+          const sunX = 760;
+          const sunY = lerp(66, 118, Math.max(0, Math.min(1, game.themeBlendIndex % 3)));
+          ctx.save();
+          ctx.globalAlpha = theme.sunAlpha;
+
+          const halo = ctx.createRadialGradient(sunX, sunY, 14, sunX, sunY, 64);
+          halo.addColorStop(0, 'rgba(255, 240, 140, 0.72)');
+          halo.addColorStop(0.55, 'rgba(255, 232, 120, 0.22)');
+          halo.addColorStop(1, 'rgba(255, 232, 120, 0)');
+          ctx.fillStyle = halo;
+          ctx.beginPath();
+          ctx.arc(sunX, sunY, 64, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = '#FFE768';
+          ctx.beginPath();
+          ctx.arc(sunX, sunY, 24, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Светящийся полумесяц в сумерках
+        if (theme.moonAlpha > 0.02) {
+          const moonX = 740;
+          const moonY = 64;
+          ctx.save();
+          ctx.globalAlpha = theme.moonAlpha;
+
+          const halo = ctx.createRadialGradient(moonX, moonY, 12, moonX, moonY, 58);
+          halo.addColorStop(0, 'rgba(255, 248, 200, 0.5)');
+          halo.addColorStop(1, 'rgba(255, 248, 200, 0)');
+          ctx.fillStyle = halo;
+          ctx.beginPath();
+          ctx.arc(moonX, moonY, 58, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Серп месяца
+          ctx.fillStyle = '#FFF7C2';
+          ctx.beginPath();
+          ctx.arc(moonX, moonY, 20, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = rgbStr(theme.skyTop);
+          ctx.beginPath();
+          ctx.arc(moonX + 8, moonY - 5, 17, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      function drawClouds(theme) {
+        clouds.forEach((c) => {
+          ctx.save();
+          ctx.translate(c.x, c.y);
+          ctx.scale(c.scale, c.scale);
+
+          // Мягкая тень облака
+          ctx.fillStyle = rgbStr(theme.cloudShade, 0.9);
+          ctx.beginPath();
+          ctx.roundRect(-42, 4, 86, 20, 10);
+          ctx.fill();
+
+          // Пушистая верхушка
+          ctx.fillStyle = rgbStr(theme.cloudFill, 0.96);
+          ctx.beginPath();
+          ctx.arc(-22, 6, 16, 0, Math.PI * 2);
+          ctx.arc(0, -4, 22, 0, Math.PI * 2);
+          ctx.arc(24, 4, 15, 0, Math.PI * 2);
+          ctx.roundRect(-36, 4, 74, 16, 8);
+          ctx.fill();
+
+          ctx.restore();
+        });
+      }
+
+      function drawHillLayer(scrollOffset, color, baseY, amp1, amp2, drawTrees, drawFences, fenceColor) {
+        // Рисуем 2 бесшовных тайла шириной LOGICAL_W
+        for (let tile = 0; tile < 2; tile++) {
+          const offsetX = tile * LOGICAL_W - scrollOffset;
+          ctx.save();
+          ctx.translate(offsetX, 0);
+
+          // Основной контур холма
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.moveTo(0, GROUND_Y + 4);
+          for (let x = 0; x <= LOGICAL_W; x += 20) {
+            const rad = (x / LOGICAL_W) * Math.PI * 2;
+            const y = baseY - Math.sin(rad) * amp1 - Math.cos(rad * 2) * amp2;
+            ctx.lineTo(x, y);
+          }
+          ctx.lineTo(LOGICAL_W, GROUND_Y + 4);
+          ctx.closePath();
+          ctx.fill();
+
+          // Небольшие мультяшные деревца на дальних холмах
+          if (drawTrees) {
+            const treePositions = [110, 290, 520, 770];
+            treePositions.forEach((tx, idx) => {
+              const rad = (tx / LOGICAL_W) * Math.PI * 2;
+              const ty = baseY - Math.sin(rad) * amp1 - Math.cos(rad * 2) * amp2 + 3;
+              const s = idx % 2 === 0 ? 1 : 0.82;
+              ctx.fillStyle = color;
+              // Крона
+              ctx.beginPath();
+              ctx.arc(tx, ty - 18 * s, 13 * s, 0, Math.PI * 2);
+              ctx.arc(tx - 9 * s, ty - 12 * s, 9 * s, 0, Math.PI * 2);
+              ctx.arc(tx + 9 * s, ty - 12 * s, 9 * s, 0, Math.PI * 2);
+              ctx.fill();
+              // Ствол
+              ctx.fillRect(tx - 2.5 * s, ty - 10 * s, 5 * s, 14 * s);
+            });
+          }
+
+          // Далёкий садовый заборчик на среднем плане
+          if (drawFences) {
+            const fenceGroups = [190, 650];
+            ctx.fillStyle = fenceColor;
+            fenceGroups.forEach((fx) => {
+              const rad = (fx / LOGICAL_W) * Math.PI * 2;
+              const fy = baseY - Math.sin(rad) * amp1 - Math.cos(rad * 2) * amp2 + 4;
+              // Перекладины
+              ctx.fillRect(fx - 2, fy - 13, 76, 3);
+              ctx.fillRect(fx - 2, fy - 6, 76, 3);
+              // Дощечки
+              for (let p = 0; p < 6; p++) {
+                const px = fx + p * 14;
+                ctx.beginPath();
+                ctx.moveTo(px, fy);
+                ctx.lineTo(px, fy - 17);
+                ctx.lineTo(px + 4, fy - 21);
+                ctx.lineTo(px + 8, fy - 17);
+                ctx.lineTo(px + 8, fy);
+                ctx.closePath();
+                ctx.fill();
+              }
+            });
+          }
+
+          ctx.restore();
+        }
+      }
+
+      function drawMeadowGround(theme) {
+        // Светлая верхняя кромка лужайки
+        ctx.fillStyle = rgbStr(theme.lawnRim);
+        ctx.fillRect(0, GROUND_Y - 3, LOGICAL_W, 9);
+
+        // Основная зелёная трава
+        const lawnGrad = ctx.createLinearGradient(0, GROUND_Y + 4, 0, LOGICAL_H);
+        lawnGrad.addColorStop(0, rgbStr(theme.lawnMain));
+        lawnGrad.addColorStop(1, rgbStr(theme.lawnDark));
+        ctx.fillStyle = lawnGrad;
+        ctx.fillRect(0, GROUND_Y + 4, LOGICAL_W, LOGICAL_H - GROUND_Y);
+
+        // Лёгкая горизонтальная линия границы травы
+        ctx.strokeStyle = 'rgba(26, 66, 20, 0.25)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, GROUND_Y - 2);
+        ctx.lineTo(LOGICAL_W, GROUND_Y - 2);
+        ctx.stroke();
+
+        // Бесшовные пучки травы, ромашки, одуванчики и клевер
+        for (let tile = 0; tile < 2; tile++) {
+          const baseX = tile * GRASS_TILE_W - game.groundScroll;
+
+          meadowDecor.forEach((d) => {
+            const x = baseX + d.x;
+            if (x < -20 || x > LOGICAL_W + 20) return;
+            const y = d.y;
+            const s = d.size;
+
+            if (d.kind === 'tuft') {
+              ctx.strokeStyle = rgbStr(theme.lawnRim, 0.72);
+              ctx.lineWidth = 2;
+              ctx.lineCap = 'round';
+              ctx.beginPath();
+              ctx.moveTo(x, y);
+              ctx.lineTo(x - 4 * s, y - 7 * s);
+              ctx.moveTo(x, y);
+              ctx.lineTo(x + 1 * s, y - 9 * s);
+              ctx.moveTo(x, y);
+              ctx.lineTo(x + 5 * s, y - 6 * s);
+              ctx.stroke();
+            } else if (d.kind === 'daisy') {
+              // Белая ромашка
+              ctx.fillStyle = '#ffffff';
+              for (let a = 0; a < 5; a++) {
+                const ang = (a / 5) * Math.PI * 2;
+                ctx.beginPath();
+                ctx.arc(x + Math.cos(ang) * 3.5 * s, y + Math.sin(ang) * 2.5 * s, 2.3 * s, 0, Math.PI * 2);
+                ctx.fill();
+              }
+              ctx.fillStyle = '#ffd93b';
+              ctx.beginPath();
+              ctx.arc(x, y, 2.1 * s, 0, Math.PI * 2);
+              ctx.fill();
+            } else if (d.kind === 'dandelion') {
+              // Жёлтый одуванчик
+              ctx.fillStyle = '#ffda38';
+              ctx.beginPath();
+              ctx.arc(x, y, 3.6 * s, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.fillStyle = '#f59e0b';
+              ctx.beginPath();
+              ctx.arc(x, y, 1.5 * s, 0, Math.PI * 2);
+              ctx.fill();
+            } else if (d.kind === 'clover') {
+              // Клевер
+              ctx.fillStyle = rgbStr(theme.lawnRim, 0.85);
+              ctx.beginPath();
+              ctx.arc(x - 2.5 * s, y, 2.5 * s, 0, Math.PI * 2);
+              ctx.arc(x + 2.5 * s, y, 2.5 * s, 0, Math.PI * 2);
+              ctx.arc(x, y - 2.6 * s, 2.5 * s, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          });
+        }
+      }
+
+      /* --- Отрисовка препятствий в едином мультяшном стиле с чёткой тёмной обводкой --- */
+      function drawObstacle(ob) {
+        ctx.save();
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+        const outline = '#1e241e';
+
+        // Мягкая тень на траве под препятствием
+        ctx.fillStyle = 'rgba(22, 58, 16, 0.24)';
+        if (ob.kind === 'bird') {
+          const altitude = Math.max(0, GROUND_Y - ob.y);
+          const shadowScale = Math.max(0.35, 1 - altitude / 160);
+          ctx.beginPath();
+          ctx.ellipse(ob.x + ob.w * 0.5, GROUND_Y + 3, 22 * shadowScale, 4.5 * shadowScale, 0, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.beginPath();
+          ctx.ellipse(ob.x + ob.w * 0.5, GROUND_Y + 3, ob.w * 0.52, 5.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        if (ob.kind === 'fence') {
+          const count = ob.variant;
+          const picketW = 14;
+          const gap = 5;
+          const totalW = count * picketW + (count - 1) * gap;
+          const startX = ob.x + (ob.w - totalW) / 2;
+
+          // Горизонтальные перекладины
+          ctx.fillStyle = '#c07e46';
+          ctx.strokeStyle = outline;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.roundRect(startX - 4, ob.y + 15, totalW + 8, 7, 3);
+          ctx.roundRect(startX - 4, ob.y + ob.h - 14, totalW + 8, 7, 3);
+          ctx.fill();
+          ctx.stroke();
+
+          // Дощечки забора
+          for (let i = 0; i < count; i++) {
+            const px = startX + i * (picketW + gap);
+            ctx.fillStyle = i % 2 === 0 ? '#dca064' : '#cf9053';
+            ctx.beginPath();
+            ctx.moveTo(px, GROUND_Y + 2);
+            ctx.lineTo(px, ob.y + 10);
+            ctx.lineTo(px + picketW / 2, ob.y);
+            ctx.lineTo(px + picketW, ob.y + 10);
+            ctx.lineTo(px + picketW, GROUND_Y + 2);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // Шляпки гвоздиков
+            ctx.fillStyle = '#5a3b22';
+            ctx.beginPath();
+            ctx.arc(px + picketW / 2, ob.y + 18.5, 1.4, 0, Math.PI * 2);
+            ctx.arc(px + picketW / 2, ob.y + ob.h - 10.5, 1.4, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (ob.kind === 'bush') {
+          const cx = ob.x + ob.w / 2;
+          const cy = GROUND_Y + 1;
+          ctx.strokeStyle = outline;
+          ctx.lineWidth = 2.6;
+
+          // Тёмно-зелёный объём куста
+          ctx.fillStyle = '#2f8a36';
+          ctx.beginPath();
+          ctx.moveTo(ob.x + 6, cy);
+          ctx.arc(ob.x + 15, cy - 15, 15, Math.PI * 0.75, Math.PI * 1.9);
+          ctx.arc(cx, cy - ob.h + 16, 19, Math.PI * 1.05, Math.PI * 1.95);
+          ctx.arc(ob.x + ob.w - 15, cy - 15, 15, Math.PI * 1.1, Math.PI * 0.25);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Светлый блик листвы
+          ctx.fillStyle = '#4eb348';
+          ctx.beginPath();
+          ctx.arc(cx - 5, cy - ob.h + 18, 12, Math.PI, Math.PI * 2);
+          ctx.arc(ob.x + 17, cy - 18, 8, Math.PI, Math.PI * 1.85);
+          ctx.fill();
+
+          // Яркие цветочки на кусте
+          const flowers = [
+            { x: cx - 14, y: cy - 18, c: '#ff7eb3' },
+            { x: cx + 4, y: cy - ob.h + 18, c: '#ffe047' },
+            { x: cx + 16, y: cy - 14, c: '#ff7eb3' }
+          ];
+          flowers.forEach((fl) => {
+            ctx.fillStyle = fl.c;
+            ctx.beginPath();
+            ctx.arc(fl.x, fl.y, 4.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#fff5b8';
+            ctx.beginPath();
+            ctx.arc(fl.x, fl.y, 1.7, 0, Math.PI * 2);
+            ctx.fill();
+          });
+        } else if (ob.kind === 'boxes') {
+          ctx.strokeStyle = outline;
+          ctx.lineWidth = 2.4;
+
+          // Нижняя картонная коробка
+          const botH = 34;
+          const botY = GROUND_Y - botH + 2;
+          ctx.fillStyle = '#d49b5c';
+          ctx.beginPath();
+          ctx.roundRect(ob.x + 2, botY, ob.w - 4, botH, 4);
+          ctx.fill();
+          ctx.stroke();
+
+          // Скотч и линия сгиба
+          ctx.fillStyle = '#efd2a3';
+          ctx.fillRect(ob.x + ob.w / 2 - 5, botY + 1, 10, 11);
+          ctx.strokeStyle = '#9c6833';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(ob.x + 4, botY + 10);
+          ctx.lineTo(ob.x + ob.w - 4, botY + 10);
+          ctx.stroke();
+
+          // Значок лапки на коробке
+          ctx.fillStyle = '#8c5a2b';
+          ctx.beginPath();
+          ctx.arc(ob.x + ob.w / 2, botY + 23, 3.6, 0, Math.PI * 2);
+          ctx.arc(ob.x + ob.w / 2 - 4, botY + 18, 1.6, 0, Math.PI * 2);
+          ctx.arc(ob.x + ob.w / 2, botY + 16.5, 1.6, 0, Math.PI * 2);
+          ctx.arc(ob.x + ob.w / 2 + 4, botY + 18, 1.6, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Если стопка из двух коробок — рисуем верхнюю поменьше
+          if (ob.variant === 2) {
+            const topW = 32;
+            const topH = 22;
+            const topX = ob.x + (ob.w - topW) / 2 + 2;
+            const topY = botY - topH + 2;
+            ctx.strokeStyle = outline;
+            ctx.lineWidth = 2.4;
+            ctx.fillStyle = '#e0ac6e';
+            ctx.beginPath();
+            ctx.roundRect(topX, topY, topW, topH, 4);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = '#f2d9b0';
+            ctx.fillRect(topX + topW / 2 - 4, topY + 1, 8, 8);
+          }
+        } else if (ob.kind === 'mushrooms') {
+          ctx.strokeStyle = outline;
+          ctx.lineWidth = 2.4;
+
+          const drawShroom = (mx, my, scale) => {
+            // Ножка
+            ctx.fillStyle = '#fff3d9';
+            ctx.beginPath();
+            ctx.roundRect(mx - 6 * scale, my - 18 * scale, 12 * scale, 20 * scale, 5 * scale);
+            ctx.fill();
+            ctx.stroke();
+
+            // Красная шляпка
+            ctx.fillStyle = '#e63946';
+            ctx.beginPath();
+            ctx.arc(mx, my - 16 * scale, 16 * scale, Math.PI, 0);
+            ctx.quadraticCurveTo(mx, my - 11 * scale, mx - 16 * scale, my - 16 * scale);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // Белые пятнышки
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(mx - 6 * scale, my - 23 * scale, 2.8 * scale, 0, Math.PI * 2);
+            ctx.arc(mx + 5 * scale, my - 25 * scale, 3.2 * scale, 0, Math.PI * 2);
+            ctx.arc(mx + 9 * scale, my - 19 * scale, 2 * scale, 0, Math.PI * 2);
+            ctx.fill();
+          };
+
+          drawShroom(ob.x + 15, GROUND_Y + 1, 0.72);
+          drawShroom(ob.x + 31, GROUND_Y + 2, 1.05);
+        } else if (ob.kind === 'bird') {
+          const cx = ob.x + ob.w / 2;
+          const bob = Math.sin(ob.wingPhase) * 3.5;
+          const cy = ob.y + bob;
+          const wingY = Math.sin(ob.wingPhase) * 14;
+
+          const isCrow = ob.variant === 'crow';
+          const bodyCol = isCrow ? '#3c4658' : '#3a9ef5';
+          const bellyCol = isCrow ? '#56637a' : '#a8dcff';
+          const wingCol = isCrow ? '#272f3d' : '#247cd1';
+
+          // Лёгкие линии ветра позади птицы
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(ob.x + ob.w + 4, cy - 4);
+          ctx.lineTo(ob.x + ob.w + 18, cy - 4);
+          ctx.moveTo(ob.x + ob.w + 8, cy + 5);
+          ctx.lineTo(ob.x + ob.w + 20, cy + 5);
+          ctx.stroke();
+
+          ctx.strokeStyle = outline;
+          ctx.lineWidth = 2.3;
+
+          // Заднее крыло
+          ctx.fillStyle = wingCol;
+          ctx.beginPath();
+          ctx.moveTo(cx - 2, cy - 2);
+          ctx.quadraticCurveTo(cx + 10, cy - 12 - wingY * 0.85, cx + 18, cy - 4 - wingY * 0.7);
+          ctx.lineTo(cx + 8, cy + 2);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Хвост
+          ctx.fillStyle = wingCol;
+          ctx.beginPath();
+          ctx.moveTo(cx + 15, cy - 2);
+          ctx.lineTo(cx + 28, cy - 8);
+          ctx.lineTo(cx + 25, cy + 4);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Тело птицы (летит влево)
+          ctx.fillStyle = bodyCol;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, 18, 11.5, -0.08, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          // Светлое брюшко
+          ctx.fillStyle = bellyCol;
+          ctx.beginPath();
+          ctx.ellipse(cx - 1, cy + 4.5, 11, 5.5, 0, 0, Math.PI);
+          ctx.fill();
+
+          // Клюв (направлен влево навстречу коту)
+          ctx.fillStyle = '#ffb703';
+          ctx.beginPath();
+          ctx.moveTo(cx - 16, cy - 3);
+          ctx.lineTo(cx - 27, cy + 1);
+          ctx.lineTo(cx - 16, cy + 5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Глаз
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(cx - 9, cy - 3.5, 3.8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#14171a';
+          ctx.beginPath();
+          ctx.arc(cx - 10.2, cy - 3.5, 2, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Переднее машущее крыло
+          ctx.fillStyle = bodyCol;
+          ctx.beginPath();
+          ctx.moveTo(cx - 5, cy);
+          ctx.quadraticCurveTo(cx + 4, cy - 10 + wingY, cx + 16, cy - 2 + wingY * 0.9);
+          ctx.quadraticCurveTo(cx + 6, cy + 6 + wingY * 0.35, cx - 5, cy + 3);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      }
+
+      /* --- Отрисовка кота из точного спрайт-листа --- */
+      function drawCat() {
+        // Выбор кадра (0..4) по состоянию кота
+        let frameIdx = 0;
+        if (game.state === 'ready') {
+          // В ожидании — собранная внимательная поза (кадр 1)
+          frameIdx = 1;
+        } else if (!cat.grounded) {
+          // В воздухе — кадр прыжка (кадр 2)
+          frameIdx = 2;
+        } else if (cat.crouching) {
+          // Бег пригнувшись — чередование кадров 3 и 4
+          frameIdx = cat.animFrameToggle === 0 ? 3 : 4;
+        } else {
+          // Обычный бег — чередование кадров 0 и 1
+          frameIdx = cat.animFrameToggle === 0 ? 0 : 1;
+        }
+
+        // Тень под котом на траве (сжимается и светлеет при прыжке)
+        const heightAboveGround = Math.max(0, GROUND_Y - cat.y);
+        const shadowFactor = Math.max(0.32, 1 - heightAboveGround / 170);
+        const shadowW = (cat.crouching ? 44 : 38) * shadowFactor;
+        const shadowH = 6.5 * shadowFactor;
+
+        ctx.save();
+        ctx.fillStyle = `rgba(20, 52, 14, ${0.28 * shadowFactor})`;
+        ctx.beginPath();
+        ctx.ellipse(cat.x + CAT_DRAW_W * 0.52, GROUND_Y + 4, shadowW, shadowH, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Отрисовка спрайта с точкой опоры по центру лап (для мягкого squash & stretch)
+        const anchorX = cat.x + CAT_DRAW_W / 2;
+        const anchorY = cat.y + CAT_FOOT_OFFSET;
+        const idleBreath = game.state === 'ready'
+          ? Math.sin(game.worldTime * 0.005) * 0.025
+          : 0;
+
+        ctx.save();
+        ctx.translate(anchorX, anchorY);
+        ctx.scale(cat.squashX - idleBreath * 0.5, cat.squashY + idleBreath);
+
+        if (spriteReady) {
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(
+            catSprite,
+            frameIdx * FRAME_W,
+            0,
+            FRAME_W,
+            FRAME_H,
+            -CAT_DRAW_W / 2,
+            -CAT_DRAW_H,
+            CAT_DRAW_W,
+            CAT_DRAW_H
+          );
+        }
+        ctx.restore();
+      }
+
+      function drawParticlesAndEffects(theme) {
+        // Светлячки в сумерках
+        if (theme.firefliesAlpha > 0.05) {
+          ctx.save();
+          fireflies.forEach((f) => {
+            const glow = 0.4 + 0.6 * Math.sin(game.worldTime * 0.004 + f.phase);
+            const fy = f.y + Math.sin(game.worldTime * 0.002 + f.phase) * 7;
+            ctx.fillStyle = `rgba(232, 255, 130, ${theme.firefliesAlpha * glow * 0.85})`;
+            ctx.beginPath();
+            ctx.arc(f.x, fy, 2.4, 0, Math.PI * 2);
+            ctx.fill();
+          });
+          ctx.restore();
+        }
+
+        // Травинки и пыльца
+        particles.forEach((p) => {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, p.life);
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.fillStyle = p.color;
+          if (p.kind === 'blade') {
+            ctx.beginPath();
+            ctx.ellipse(0, 0, p.size, p.size * 0.34, 0, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.beginPath();
+            ctx.arc(0, 0, p.size * (1.2 - p.life * 0.3), 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        });
+
+        // Комичные звёздочки столкновения
+        impactStars.forEach((s) => {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, s.life);
+          ctx.translate(s.x, s.y);
+          ctx.rotate(s.rot);
+          ctx.fillStyle = s.color;
+          ctx.strokeStyle = '#1e241e';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          for (let i = 0; i < 5; i++) {
+            const outerA = (i * 2 * Math.PI) / 5 - Math.PI / 2;
+            const innerA = outerA + Math.PI / 5;
+            const r1 = s.size;
+            const r2 = s.size * 0.45;
+            if (i === 0) ctx.moveTo(Math.cos(outerA) * r1, Math.sin(outerA) * r1);
+            else ctx.lineTo(Math.cos(outerA) * r1, Math.sin(outerA) * r1);
+            ctx.lineTo(Math.cos(innerA) * r2, Math.sin(innerA) * r2);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        });
+      }
+
+      /* --- Верхний правый HUD на холсте (РЕКОРД и СЧЁТ) --- */
+      function drawHUD(theme) {
+        ctx.save();
+        ctx.font = '900 20px Nunito, sans-serif';
+        ctx.textBaseline = 'top';
+        ctx.textAlign = 'right';
+
+        const isFlashing = game.milestoneFlashTimer > 0;
+        const flashVisible = !isFlashing || Math.floor(game.milestoneFlashTimer / 140) % 2 === 0;
+        const shownScore = isFlashing ? game.milestoneDisplayScore : game.score;
+
+        const scoreStr = formatScore(shownScore);
+        const bestStr = formatScore(Math.max(game.bestScore, Math.floor(game.score)));
+
+        // Полупрозрачная подложка-таблетка для идеальной читаемости в любое время суток
+        const pillW = 248;
+        const pillH = 38;
+        const pillX = LOGICAL_W - pillW - 16;
+        const pillY = 14;
+
+        ctx.fillStyle = theme.starsAlpha > 0.5
+          ? 'rgba(30, 34, 68, 0.46)'
+          : 'rgba(255, 255, 255, 0.72)';
+        ctx.beginPath();
+        ctx.roundRect(pillX, pillY, pillW, pillH, 14);
+        ctx.fill();
+
+        // Подпись РЕКОРД
+        ctx.font = '800 13px Nunito, sans-serif';
+        ctx.fillStyle = rgbStr(theme.hudText, 0.68);
+        ctx.fillText('РЕКОРД', pillX + 68, pillY + 12);
+
+        ctx.font = '900 19px Nunito, sans-serif';
+        ctx.fillStyle = rgbStr(theme.hudText, 0.78);
+        ctx.fillText(bestStr, pillX + 142, pillY + 9);
+
+        // Текущий счёт
+        if (flashVisible) {
+          ctx.font = '900 20px Nunito, sans-serif';
+          ctx.fillStyle = isFlashing ? '#e08900' : rgbStr(theme.hudText, 1);
+          ctx.fillText(scoreStr, pillX + pillW - 14, pillY + 8);
+        }
+
+        ctx.restore();
+      }
+
+      /* --- Главная функция отрисовки кадра --- */
+      function render() {
+        const theme = game.currentTheme || THEMES[0];
+
+        ctx.save();
+        ctx.scale(renderScaleX, renderScaleY);
+
+        // Лёгкая тряска камеры при столкновении
+        if (game.shakeTimer > 0) {
+          const factor = game.shakeTimer / 280;
+          const dx = (Math.random() - 0.5) * game.shakeMagnitude * 2 * factor;
+          const dy = (Math.random() - 0.5) * game.shakeMagnitude * 2 * factor;
+          ctx.translate(dx, dy);
+        }
+
+        drawSkyAndCelestials(theme);
+        drawClouds(theme);
+
+        // Дальние холмы с деревцами
+        drawHillLayer(
+          game.farScroll,
+          rgbStr(theme.farHill),
+          GROUND_Y - 56,
+          26,
+          12,
+          true,
+          false,
+          ''
+        );
+
+        // Средние холмы с далёким заборчиком
+        drawHillLayer(
+          game.midScroll,
+          rgbStr(theme.midHill),
+          GROUND_Y - 26,
+          15,
+          8,
+          false,
+          true,
+          rgbStr(theme.fenceSil, 0.78)
+        );
+
+        // Передний план: зелёная лужайка
+        drawMeadowGround(theme);
+
+        // Препятствия
+        for (let i = 0; i < obstacles.length; i++) {
+          drawObstacle(obstacles[i]);
+        }
+
+        // Кот
+        drawCat();
+
+        // Частицы, светлячки и звёздочки
+        drawParticlesAndEffects(theme);
+
+        // Счёт и рекорд
+        drawHUD(theme);
+
+        ctx.restore();
+      }
+
+      /* =========================================================================
+       * 15. ГЛАВНЫЙ АНИМАЦИОННЫЙ ЦИКЛ (ЗАПУСК ПОСЛЕ WINDOW.ONLOAD)
+       * ========================================================================= */
+      let lastFrameTime = 0;
+
+      function gameLoop(timestamp) {
+        if (!lastFrameTime) lastFrameTime = timestamp;
+        const dt = timestamp - lastFrameTime;
+        lastFrameTime = timestamp;
+
+        update(dt);
+        render();
+        requestAnimationFrame(gameLoop);
+      }
+
+      /* =========================================================================
+       * 16. ОБРАБОТКА ВВОДА (КЛАВИАТУРА, МЫШЬ, ТАЧ, СВАЙПЫ)
+       * ========================================================================= */
+      function triggerJumpInput() {
+        sound.unlock();
+        if (game.state === 'ready') {
+          startGame();
+          return;
+        }
+        if (game.state === 'gameover') {
+          if (game.gameOverCooldown <= 0) {
+            startGame();
+          }
+          return;
+        }
+        if (game.state === 'paused') {
+          togglePause();
+          return;
+        }
+        input.jumpHeld = true;
+        input.jumpBufferTimer = JUMP_BUFFER_MS;
+      }
+
+      function releaseJumpInput() {
+        input.jumpHeld = false;
+      }
+
+      function setCrouchInput(active) {
+        sound.unlock();
+        if (active && game.state === 'ready') {
+          startGame();
+        }
+        input.crouchHeld = active;
+        crouchControlBtn.classList.toggle('is-pressed', active);
+      }
+
+      // Клавиатура
+      window.addEventListener('keydown', (e) => {
+        const code = e.code;
+
+        if (code === 'Space' || code === 'ArrowUp' || code === 'KeyW') {
+          e.preventDefault();
+          if (!e.repeat) {
+            triggerJumpInput();
+            jumpControlBtn.classList.add('is-pressed');
+          }
+        } else if (code === 'ArrowDown' || code === 'KeyS') {
+          e.preventDefault();
+          setCrouchInput(true);
+        } else if (code === 'Enter') {
+          if (game.state === 'ready' || (game.state === 'gameover' && game.gameOverCooldown <= 0)) {
+            e.preventDefault();
+            startGame();
+          }
+        } else if (code === 'KeyP' || code === 'Escape') {
+          if (game.state === 'playing' || game.state === 'paused') {
+            e.preventDefault();
+            togglePause();
+          }
+        } else if (code === 'KeyM') {
+          sound.toggleMute();
+          updateSoundUI();
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        const code = e.code;
+        if (code === 'Space' || code === 'ArrowUp' || code === 'KeyW') {
+          releaseJumpInput();
+          jumpControlBtn.classList.remove('is-pressed');
+        } else if (code === 'ArrowDown' || code === 'KeyS') {
+          setCrouchInput(false);
+        }
+      });
+
+      // Автопауза при сворачивании вкладки, чтобы кот не врезался в фоне
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden && game.state === 'playing') {
+          game.state = 'paused';
+          input.jumpHeld = false;
+          input.crouchHeld = false;
+          showOverlaysForState();
+        }
+      });
+
+      // Кнопки управления под холстом (Pointer Events работают одинаково плавно для мыши и тача)
+      const bindHoldButton = (btn, onPress, onRelease) => {
+        btn.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          if (btn.setPointerCapture) {
+            try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+          }
+          btn.classList.add('is-pressed');
+          onPress();
+        });
+        const end = (e) => {
+          e.preventDefault();
+          btn.classList.remove('is-pressed');
+          onRelease();
+        };
+        btn.addEventListener('pointerup', end);
+        btn.addEventListener('pointercancel', end);
+      };
+
+      bindHoldButton(jumpControlBtn, triggerJumpInput, releaseJumpInput);
+      bindHoldButton(crouchControlBtn, () => setCrouchInput(true), () => setCrouchInput(false));
+
+      // Тап и свайп вниз прямо по игровому полю (canvas)
+      let touchStartY = null;
+      let swipedDownOnCanvas = false;
+
+      canvas.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        touchStartY = e.clientY;
+        swipedDownOnCanvas = false;
+        triggerJumpInput();
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        if (touchStartY === null) return;
+        if (e.clientY - touchStartY > 36 && !swipedDownOnCanvas) {
+          swipedDownOnCanvas = true;
+          releaseJumpInput();
+          setCrouchInput(true);
+        }
+      });
+
+      const endCanvasPointer = () => {
+        touchStartY = null;
+        releaseJumpInput();
+        if (swipedDownOnCanvas) {
+          swipedDownOnCanvas = false;
+          setCrouchInput(false);
+        }
+      };
+
+      canvas.addEventListener('pointerup', endCanvasPointer);
+      canvas.addEventListener('pointercancel', endCanvasPointer);
+
+      // Кнопки интерфейса
+      startPlayBtn.addEventListener('click', () => startGame());
+      restartBtn.addEventListener('click', () => startGame());
+      resumeBtn.addEventListener('click', () => togglePause());
+      pauseBtn.addEventListener('click', () => {
+        sound.unlock();
+        togglePause();
+      });
+      soundBtn.addEventListener('click', () => {
+        sound.toggleMute();
+        updateSoundUI();
+      });
+
+      /* =========================================================================
+       * 17. СТАРТ ПРИ ЗАГРУЗКЕ СТРАНИЦЫ
+       * ========================================================================= */
+      window.onload = function () {
+        updateSoundUI();
+        showOverlaysForState();
+        resizeCanvas();
+        requestAnimationFrame(gameLoop);
+      };
+    })();
+  </script>
+</body>
+</html>
